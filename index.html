@@ -75,7 +75,8 @@ aside{position:relative;background:var(--side);color:var(--sink);display:flex;fl
 .sidefoot{padding:10px 14px;font-size:12px;color:var(--smute);border-top:1px solid rgba(255,255,255,.08)}
 .sidefoot button{color:var(--sink);text-decoration:underline;padding:4px;font-size:12px}
 #emptyTree{padding:16px 18px;color:var(--smute);font-size:14px}
-.treetools{display:flex;gap:6px;padding:2px 14px 6px 18px}
+.treetools{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 6px 18px}
+.treetools button.on{background:var(--gold);color:#2a0c16;border-color:var(--gold)}
 .treetools button{font-size:13px;color:var(--smute);padding:4px 10px;min-height:32px;border:1px solid rgba(255,255,255,.18);border-radius:16px}
 #resizer{position:absolute;top:0;right:0;bottom:0;width:8px;cursor:col-resize;z-index:3;touch-action:none}
 @media (pointer:coarse){#resizer{width:18px}}
@@ -85,7 +86,7 @@ body.resizing{cursor:col-resize;user-select:none;-webkit-user-select:none}
 </style>
 <aside id="side">
   <div class="sidehead"><span>科目體系</span><button id="addSubject" disabled>＋ 新增科目</button></div>
-  <div class="treetools"><button id="expandAll">全部展開</button><button id="collapseAll">全部收合</button></div>
+  <div class="treetools"><button id="expandAll">全部展開</button><button id="collapseAll">全部收合</button><button id="readToggle" title="在目錄旁顯示每篇筆記被打開閱讀的次數">📊 閱讀次數</button></div>
   <div id="resizer" aria-hidden="true"></div>
   <ul id="tree"></ul>
   <div class="sidefoot"><button id="syncBtn">⟳ 立即更新</button> <span id="lastSync"></span><br><button id="signOut">登出 Google</button></div>
@@ -134,6 +135,8 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
     <div id="tagCloud" class="tags"></div>
     <h3 style="font-size:15px;color:var(--mute);margin:28px 0 8px">關鍵詞索引</h3>
     <div id="glossList"></div>
+    <h3 style="font-size:15px;color:var(--mute);margin:28px 0 8px">閱讀統計</h3>
+    <div id="readStats"></div>
   </section>
 
   <section id="search" class="hide">
@@ -202,6 +205,7 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
       <button data-c="undo" title="復原">↶</button><button data-c="redo" title="重做">↷</button><button data-c="word" title="匯出這篇為 Word">匯出 Word</button>
     </div>
     <div id="ed" class="rich" spellcheck="false"></div>
+    <div id="rhWrap"><div id="rhBar"><button class="dot hide sel" data-c="y" style="background:#ffde50" aria-label="黃色"></button><button class="dot hide" data-c="g" style="background:#78dc8c" aria-label="綠色"></button><button class="dot hide" data-c="p" style="background:#ff96be" aria-label="粉紅色"></button><button id="rhToggle" title="輔助閱讀用，不會存進筆記">🖍 閱讀螢光筆</button><button id="rhClear">清除</button></div></div>
     <div class="links">
       <div><h4 id="inH">引用這篇的筆記</h4><div id="inList"></div></div>
       <div><h4 id="outH">這篇連到的筆記</h4><div id="outList"></div></div>
@@ -245,6 +249,23 @@ body.reading #tb{display:none}
 #kindSeg{border:0}#kindSeg button.on{border-radius:10px;cursor:default}
 #exam,#year{pointer-events:none;border-color:transparent!important;appearance:none;-webkit-appearance:none;background:none!important}
 .chip button{display:none}
+</style>
+<style>
+::highlight(rh-y){background-color:rgba(255,222,80,.7);color:inherit}
+::highlight(rh-g){background-color:rgba(120,220,140,.6);color:inherit}
+::highlight(rh-p){background-color:rgba(255,150,190,.6);color:inherit}
+::highlight(rh-live){background-color:rgba(217,164,65,.45);color:inherit}
+#rhWrap{position:sticky;bottom:16px;display:flex;justify-content:flex-end;pointer-events:none;z-index:6;margin-top:12px}
+#rhBar{pointer-events:auto;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:26px;padding:5px 6px;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+#rhBar button{min-height:40px;padding:0 14px;border-radius:20px;font-size:15px}
+#rhToggle.on{background:var(--gold);color:#2a0c16;font-weight:700}
+#rhBar .dot{width:30px;min-height:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent}
+#rhBar .dot.sel{border-color:var(--ink)}
+#rhClear{color:var(--acc)}
+#ed.rh-on{cursor:text;touch-action:none;-webkit-user-select:none;user-select:none}
+.rc{flex:none;min-width:24px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--smute);padding:1px 6px;border-radius:10px}
+.rc.hot{color:#2a0c16}
+#readStats .item small b{color:var(--acc)}
 </style>
 <div id="scrim"></div>
 <div id="menu" class="hide"></div>
@@ -353,7 +374,7 @@ function renderTree(){
 function build(pid,d){
   return kids(pid).map(n=>{
     const f=n.kind==='folder',open=!collapsed.has(n.id),has=f&&kids(n.id).length;
-    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t" title="${esc(n.title||'未命名')}">${esc(n.title||'未命名')}</span><button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
+    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t" title="${esc(n.title||'未命名')}">${esc(n.title||'未命名')}</span>${rcHTML(n)}<button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
   }).join('');
 }
 function toggle(id){collapsed.has(id)?collapsed.delete(id):collapsed.add(id);ls.set('ln.collapsed',[...collapsed]);renderTree()}
@@ -446,7 +467,7 @@ tree.addEventListener('drop',e=>{
 /* ---------- views ---------- */
 function show(which){for(const s of ['home','doc','search'])$('#'+s).classList.toggle('hide',s!==which)}
 function showHome(){flush();cur=null;show('home');renderHome();renderTree();aiCtx();if(location.hash)history.replaceState(null,'',location.pathname+location.search)}
-function renderHome(){
+function renderHome(){try{renderReadStats()}catch(e){}
   const all=[...notes.values()],sys=all.filter(n=>n.kind==='sys').length,ans=all.filter(n=>n.kind==='ans').length;
   $('#homeMsg').textContent=!loaded?'正在載入你的筆記…':all.length?'從左邊選一篇筆記，或用上方搜尋找爭點。':'還沒有任何筆記。從左邊「＋ 新增科目」開始建立你的體系。';
   $('#stats').innerHTML=[[kids(null).length,'科目'],[sys,'篇體系筆記'],[ans,'篇解題']].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
@@ -760,6 +781,94 @@ function noteHTML(n,lvl){
 }
 function collect(id,lvl,out){const n=notes.get(id);if(n.kind==='folder'){out.push(`<h1 style="font-size:${Math.max(14,20-lvl*2)}pt;color:#4a1424">${esc(n.title||'')}</h1>`);kids(id).forEach(k=>collect(k.id,lvl+1,out))}else out.push(noteHTML(n,lvl)+'<br style="page-break-before:always">');return out}
 function exportWord(){}
+
+/* ---------- 閱讀螢光筆（不存檔，按清除就消失） ---------- */
+const RH={on:false,color:'y',sets:{y:[],g:[],p:[]},start:null,live:null,dragged:false};
+const rhOK=!!(window.CSS&&CSS.highlights&&window.Highlight);
+function rhPaint(){if(!rhOK)return;for(const c of ['y','g','p']){const rs=RH.sets[c].filter(r=>!r.collapsed);RH.sets[c]=rs;if(rs.length)CSS.highlights.set('rh-'+c,new Highlight(...rs));else CSS.highlights.delete('rh-'+c)}}
+function rhClear(){RH.sets={y:[],g:[],p:[]};if(rhOK){for(const c of ['y','g','p','live'])CSS.highlights.delete('rh-'+c)}}
+function rhSetOn(v){
+  if(v&&!rhOK){toast('這台裝置的瀏覽器版本太舊，請更新系統後再使用螢光筆');return}
+  RH.on=v;$('#rhToggle').classList.toggle('on',v);$('#rhToggle').textContent=v?'🖍 螢光筆：開':'🖍 閱讀螢光筆';
+  document.querySelectorAll('#rhBar .dot').forEach(d=>d.classList.toggle('hide',!v));
+  ed.classList.toggle('rh-on',v);
+  if(v&&document.activeElement===ed)ed.blur();
+}
+function caretAt(x,y){
+  if(document.caretPositionFromPoint){const p=document.caretPositionFromPoint(x,y);if(!p||!p.offsetNode)return null;const r=document.createRange();r.setStart(p.offsetNode,p.offset);return r}
+  return document.caretRangeFromPoint?document.caretRangeFromPoint(x,y):null;
+}
+function rhRange(a,b){
+  const r=document.createRange();
+  if(a.compareBoundaryPoints(Range.START_TO_START,b)<=0){r.setStart(a.startContainer,a.startOffset);r.setEnd(b.startContainer,b.startOffset)}
+  else{r.setStart(b.startContainer,b.startOffset);r.setEnd(a.startContainer,a.startOffset)}
+  return r;
+}
+ed.addEventListener('pointerdown',e=>{
+  if(!RH.on)return;const r=caretAt(e.clientX,e.clientY);if(!r||!ed.contains(r.startContainer))return;
+  e.preventDefault();RH.start=r;RH.dragged=false;try{ed.setPointerCapture(e.pointerId)}catch(x){}
+},true);
+ed.addEventListener('pointermove',e=>{
+  if(!RH.on||!RH.start)return;e.preventDefault();const b=caretAt(e.clientX,e.clientY);if(!b||!ed.contains(b.startContainer))return;
+  const r=rhRange(RH.start,b);if(r.collapsed)return;RH.dragged=true;RH.live=r;CSS.highlights.set('rh-live',new Highlight(r));
+},true);
+const rhEnd=()=>{if(!RH.start)return;if(RH.live&&!RH.live.collapsed){RH.sets[RH.color].push(RH.live);rhPaint()}CSS.highlights&&CSS.highlights.delete('rh-live');RH.start=null;RH.live=null};
+ed.addEventListener('pointerup',rhEnd,true);ed.addEventListener('pointercancel',rhEnd,true);
+ed.addEventListener('click',e=>{if(RH.on){e.stopImmediatePropagation();e.preventDefault()}},true);
+$('#rhToggle').addEventListener('click',()=>rhSetOn(!RH.on));
+$('#rhClear').addEventListener('click',()=>{rhClear();toast('已清除螢光筆')});
+document.querySelectorAll('#rhBar .dot').forEach(d=>d.addEventListener('click',()=>{RH.color=d.dataset.c;document.querySelectorAll('#rhBar .dot').forEach(x=>x.classList.toggle('sel',x===d))}));
+
+/* ---------- 閱讀次數統計 ---------- */
+const RD={data:{notes:{}},loaded:false,active:null,acc:0,counted:false,lastAct:Date.now(),dirty:false,show:false};
+const RD_DESK=!!(window.api&&window.api.loadReads);
+async function rdLoad(){
+  try{
+    const d=RD_DESK?await window.api.loadReads():JSON.parse(localStorage.getItem('ln.reads')||'null');
+    if(d&&d.notes&&typeof d.notes==='object')RD.data=d;
+  }catch(e){}
+  RD.loaded=true;
+}
+function rdSave(){
+  if(!RD.dirty)return;RD.dirty=false;
+  if(RD_DESK)window.api.saveReads(RD.data).catch(()=>{});
+  else try{localStorage.setItem('ln.reads',JSON.stringify(RD.data))}catch(e){}
+}
+const rdGet=id=>RD.data.notes[id]||(RD.data.notes[id]={n:0,sec:0,last:0});
+['pointerdown','keydown','wheel','scroll','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{RD.lastAct=Date.now()},{passive:true,capture:true}));
+setInterval(()=>{
+  const docOpen=!$('#doc').classList.contains('hide')&&document.visibilityState==='visible';
+  const id=docOpen&&cur&&notes.has(cur)?cur:null;
+  if(id!==RD.active){if(RD.active!==null)rhClear();RD.active=id;RD.counted=false;RD.acc=0}
+  if(!id||!RD.loaded)return;
+  if(Date.now()-RD.lastAct>180000)return;            // 3 分鐘沒動作就不累計（可能離開座位）
+  const r=rdGet(id);RD.acc++;r.sec++;RD.dirty=true;
+  if(!RD.counted&&RD.acc>=5){RD.counted=true;r.n++;r.last=Date.now();if(RD.show&&!renaming)renderTree()}
+},1000);
+setInterval(rdSave,30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')rdSave()});
+window.addEventListener('pagehide',rdSave);
+function rdSum(n){if(n.kind!=='folder'){const r=RD.data.notes[n.id];return r?r.n:0}return kids(n.id).reduce((a,k)=>a+rdSum(k),0)}
+function rcHTML(n){
+  if(!RD.show)return'';
+  const v=rdSum(n);
+  const max=Math.max(1,...[...notes.values()].filter(x=>x.kind!=='folder').map(x=>(RD.data.notes[x.id]||{}).n||0));
+  const f=n.kind==='folder'?0:Math.min(1,v/max);
+  return `<span class="rc${f>.5?' hot':''}" title="${n.kind==='folder'?'這個資料夾裡的筆記共被打開':'打開閱讀'} ${v} 次" style="${f?`background:rgba(217,164,65,${(.15+f*.75).toFixed(2)})`:''}">${v}</span>`;
+}
+function fmtDur(s){s=Math.round(s);if(s<60)return s+' 秒';const m=Math.round(s/60);return m<60?m+' 分鐘':(m/60).toFixed(1)+' 小時'}
+function renderReadStats(){
+  const box=$('#readStats');if(!box)return;
+  const list=[...notes.values()].filter(n=>n.kind!=='folder').map(n=>({n,r:RD.data.notes[n.id]||{n:0,sec:0,last:0}}));
+  if(!list.length){box.innerHTML='<p style="color:var(--mute);font-size:14px;margin:0">還沒有筆記。</p>';return}
+  const least=list.slice().sort((a,b)=>a.r.n-b.r.n||a.r.sec-b.r.sec).slice(0,8);
+  const most=list.filter(x=>x.r.n>0).sort((a,b)=>b.r.n-a.r.n||b.r.sec-a.r.sec).slice(0,5);
+  const row=x=>`<div class="item" data-open="${esc(x.n.id)}"><span class="ic k-${esc(x.n.kind)}">${x.n.kind==='ans'?'解':'體'}</span><div><b>${esc(x.n.title||'未命名')}</b><small>打開 <b>${x.r.n}</b> 次 · 累計 ${fmtDur(x.r.sec)}${x.r.last?' · 上次 '+fmtDate(x.r.last):' · 還沒讀過'}</small></div></div>`;
+  box.innerHTML=`<div class="links" style="margin-top:0"><div><h4>最少複習（該回頭看了）</h4>${least.map(row).join('')}</div><div><h4>最常閱讀</h4>${most.length?most.map(row).join(''):'<p>還沒有紀錄。打開一篇筆記看超過 5 秒，就會算一次。</p>'}</div></div>`;
+}
+$('#readToggle').addEventListener('click',()=>{RD.show=!RD.show;ls.set('ln.readShow',RD.show);$('#readToggle').classList.toggle('on',RD.show);renderTree()});
+RD.show=!!ls.get('ln.readShow',false);$('#readToggle').classList.toggle('on',RD.show);
+rdLoad().then(()=>{if(RD.show)renderTree();if(!cur)renderReadStats()});
 
 /* ---------- misc ui ---------- */
 $('#addSubject').addEventListener('click',()=>create('folder',null));
