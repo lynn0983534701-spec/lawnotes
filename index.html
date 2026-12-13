@@ -127,7 +127,7 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
     <p class="crumbs">總覽</p>
     <h2 class="big">今天要讀哪一科？</h2>
     <p id="homeMsg" style="color:var(--mute);margin:6px 0 24px">正在載入你的筆記…</p>
-    <div id="setup" class="hide" style="background:var(--paper);border-radius:14px;padding:18px;margin-bottom:28px"><b style="font-size:17px">連線你的 Google 雲端硬碟</b><p style="margin:6px 0 12px;color:var(--mute);font-size:15px">這是國考筆記的閱讀版：只會讀取雲端硬碟裡「國考筆記」資料夾的筆記，不會修改任何檔案。</p><button id="chooseDir" style="background:var(--acc);color:#fff;padding:10px 18px;font-weight:700">用 Google 帳號登入</button></div>
+    <div id="setup" class="hide" style="background:var(--paper);border-radius:14px;padding:18px;margin-bottom:28px"><b style="font-size:17px">連線你的 Google 雲端硬碟</b><p style="margin:6px 0 12px;color:var(--mute);font-size:15px">這是國考筆記的閱讀版：只會讀取雲端硬碟裡「國考筆記」資料夾的筆記，不會修改你的筆記；另外會建立一個「閱讀次數」紀錄檔，用來和電腦合併統計。</p><button id="chooseDir" style="background:var(--acc);color:#fff;padding:10px 18px;font-weight:700">用 Google 帳號登入</button></div>
     <div id="stats" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:28px"></div>
     <h3 style="font-size:15px;color:var(--mute);margin:0 0 6px">最近編輯</h3>
     <div id="recent"></div>
@@ -819,20 +819,33 @@ $('#rhToggle').addEventListener('click',()=>rhSetOn(!RH.on));
 $('#rhClear').addEventListener('click',()=>{rhClear();toast('已清除螢光筆')});
 document.querySelectorAll('#rhBar .dot').forEach(d=>d.addEventListener('click',()=>{RH.color=d.dataset.c;document.querySelectorAll('#rhBar .dot').forEach(x=>x.classList.toggle('sel',x===d))}));
 
-/* ---------- 閱讀次數統計 ---------- */
-const RD={data:{notes:{}},loaded:false,active:null,acc:0,counted:false,lastAct:Date.now(),dirty:false,show:false};
+/* ---------- 閱讀次數統計（電腦、iPad 合併） ---------- */
+const RD={data:{notes:{}},others:[],loaded:false,active:null,acc:0,counted:false,lastAct:Date.now(),dirty:false,show:false};
 const RD_DESK=!!(window.api&&window.api.loadReads);
 async function rdLoad(){
   try{
     const d=RD_DESK?await window.api.loadReads():JSON.parse(localStorage.getItem('ln.reads')||'null');
     if(d&&d.notes&&typeof d.notes==='object')RD.data=d;
   }catch(e){}
-  RD.loaded=true;
+  RD.loaded=true;rdLoadOthers();
 }
+async function rdLoadOthers(){
+  try{
+    if(RD_DESK&&window.api.loadOtherReads)RD.others=((await window.api.loadOtherReads())||[]).filter(d=>d&&d.notes);
+    else if(typeof driveReadsOthers==='function')RD.others=await driveReadsOthers();
+  }catch(e){}
+  rdRefresh();
+}
+function rdRefresh(){if(RD.show&&!renaming)renderTree();if(!cur&&!$('#home').classList.contains('hide'))renderReadStats()}
 function rdSave(){
   if(!RD.dirty)return;RD.dirty=false;
   if(RD_DESK)window.api.saveReads(RD.data).catch(()=>{});
-  else try{localStorage.setItem('ln.reads',JSON.stringify(RD.data))}catch(e){}
+  else{try{localStorage.setItem('ln.reads',JSON.stringify(RD.data))}catch(e){}if(typeof driveSaveReads==='function')driveSaveReads(RD.data)}
+}
+function rdAll(id){
+  const o=RD.data.notes[id];let n=o?o.n||0:0,sec=o?o.sec||0:0,last=o?o.last||0:0;
+  for(const d of RD.others){const r=d.notes[id];if(r){n+=r.n||0;sec+=r.sec||0;last=Math.max(last,r.last||0)}}
+  return{n,sec,last};
 }
 const rdGet=id=>RD.data.notes[id]||(RD.data.notes[id]={n:0,sec:0,last:0});
 ['pointerdown','keydown','wheel','scroll','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{RD.lastAct=Date.now()},{passive:true,capture:true}));
@@ -846,25 +859,26 @@ setInterval(()=>{
   if(!RD.counted&&RD.acc>=5){RD.counted=true;r.n++;r.last=Date.now();if(RD.show&&!renaming)renderTree()}
 },1000);
 setInterval(rdSave,30000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')rdSave()});
+setInterval(rdLoadOthers,120000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')rdSave();else rdLoadOthers()});
 window.addEventListener('pagehide',rdSave);
-function rdSum(n){if(n.kind!=='folder'){const r=RD.data.notes[n.id];return r?r.n:0}return kids(n.id).reduce((a,k)=>a+rdSum(k),0)}
+function rdSum(n){if(n.kind!=='folder')return rdAll(n.id).n;return kids(n.id).reduce((a,k)=>a+rdSum(k),0)}
 function rcHTML(n){
   if(!RD.show)return'';
   const v=rdSum(n);
-  const max=Math.max(1,...[...notes.values()].filter(x=>x.kind!=='folder').map(x=>(RD.data.notes[x.id]||{}).n||0));
+  const max=Math.max(1,...[...notes.values()].filter(x=>x.kind!=='folder').map(x=>rdAll(x.id).n));
   const f=n.kind==='folder'?0:Math.min(1,v/max);
-  return `<span class="rc${f>.5?' hot':''}" title="${n.kind==='folder'?'這個資料夾裡的筆記共被打開':'打開閱讀'} ${v} 次" style="${f?`background:rgba(217,164,65,${(.15+f*.75).toFixed(2)})`:''}">${v}</span>`;
+  return `<span class="rc${f>.5?' hot':''}" title="${n.kind==='folder'?'這個資料夾裡的筆記共被打開':'打開閱讀'} ${v} 次（電腦＋iPad）" style="${f?`background:rgba(217,164,65,${(.15+f*.75).toFixed(2)})`:''}">${v}</span>`;
 }
 function fmtDur(s){s=Math.round(s);if(s<60)return s+' 秒';const m=Math.round(s/60);return m<60?m+' 分鐘':(m/60).toFixed(1)+' 小時'}
 function renderReadStats(){
   const box=$('#readStats');if(!box)return;
-  const list=[...notes.values()].filter(n=>n.kind!=='folder').map(n=>({n,r:RD.data.notes[n.id]||{n:0,sec:0,last:0}}));
+  const list=[...notes.values()].filter(n=>n.kind!=='folder').map(n=>({n,r:rdAll(n.id)}));
   if(!list.length){box.innerHTML='<p style="color:var(--mute);font-size:14px;margin:0">還沒有筆記。</p>';return}
   const least=list.slice().sort((a,b)=>a.r.n-b.r.n||a.r.sec-b.r.sec).slice(0,8);
   const most=list.filter(x=>x.r.n>0).sort((a,b)=>b.r.n-a.r.n||b.r.sec-a.r.sec).slice(0,5);
   const row=x=>`<div class="item" data-open="${esc(x.n.id)}"><span class="ic k-${esc(x.n.kind)}">${x.n.kind==='ans'?'解':'體'}</span><div><b>${esc(x.n.title||'未命名')}</b><small>打開 <b>${x.r.n}</b> 次 · 累計 ${fmtDur(x.r.sec)}${x.r.last?' · 上次 '+fmtDate(x.r.last):' · 還沒讀過'}</small></div></div>`;
-  box.innerHTML=`<div class="links" style="margin-top:0"><div><h4>最少複習（該回頭看了）</h4>${least.map(row).join('')}</div><div><h4>最常閱讀</h4>${most.length?most.map(row).join(''):'<p>還沒有紀錄。打開一篇筆記看超過 5 秒，就會算一次。</p>'}</div></div>`;
+  box.innerHTML=`<p style="font-size:13px;color:var(--mute);margin:0 0 8px">${RD.others.length?'已合併電腦和 iPad 的閱讀紀錄。':'目前只有這台裝置的紀錄；另一台裝置同步後會自動合併。'}</p><div class="links" style="margin-top:0"><div><h4>最少複習（該回頭看了）</h4>${least.map(row).join('')}</div><div><h4>最常閱讀</h4>${most.length?most.map(row).join(''):'<p>還沒有紀錄。打開一篇筆記看超過 5 秒，就會算一次。</p>'}</div></div>`;
 }
 $('#readToggle').addEventListener('click',()=>{RD.show=!RD.show;ls.set('ln.readShow',RD.show);$('#readToggle').classList.toggle('on',RD.show);renderTree()});
 RD.show=!!ls.get('ln.readShow',false);$('#readToggle').classList.toggle('on',RD.show);
@@ -904,10 +918,10 @@ function ready(){
 // ★ 這兩行是設定：CLIENT_ID 由 Google Cloud 後台取得
 const CLIENT_ID='831995788499-fth0jcnm1g631a0c09hntqip1fmt9lug.apps.googleusercontent.com';
 const FOLDER_NAME='國考筆記';
-const SCOPE='https://www.googleapis.com/auth/drive.readonly';
+const SCOPE='https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file';
 const API='https://www.googleapis.com/drive/v3/';
 let token=null,tokenExp=0,tokenClient=null,syncing=false,lastSync=0;
-try{const t=JSON.parse(localStorage.getItem('lnr.token')||'null');if(t&&t.exp>Date.now()+60000){token=t.token;tokenExp=t.exp}}catch(e){}
+try{const t=JSON.parse(localStorage.getItem('lnr.token2')||'null');if(t&&t.exp>Date.now()+60000){token=t.token;tokenExp=t.exp}}catch(e){}
 
 // 筆記快取：存在 iPad 的 IndexedDB，沒網路也能看上次同步的內容
 const idb={db:null,
@@ -924,7 +938,7 @@ function getToken(interactive){
     tokenClient.callback=r=>{
       if(r.error)return no(new Error(r.error));
       token=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
-      try{localStorage.setItem('lnr.token',JSON.stringify({token,exp:tokenExp}))}catch(e){}
+      try{localStorage.setItem('lnr.token2',JSON.stringify({token,exp:tokenExp}))}catch(e){}
       ok(token);
     };
     tokenClient.error_callback=e=>no(new Error(e&&e.type==='popup_closed'?'登入視窗被關閉了':'登入失敗'));
@@ -934,7 +948,7 @@ function getToken(interactive){
 async function gapi(path,params){
   const u=new URL(API+path);for(const [k,v] of Object.entries(params||{}))u.searchParams.set(k,v);
   const r=await fetch(u,{headers:{Authorization:'Bearer '+token}});
-  if(r.status===401){token=null;try{localStorage.removeItem('lnr.token')}catch(e){};throw Object.assign(new Error('登入已過期'),{auth:true})}
+  if(r.status===401){token=null;try{localStorage.removeItem('lnr.token2')}catch(e){};throw Object.assign(new Error('登入已過期'),{auth:true})}
   if(!r.ok)throw new Error('雲端硬碟回應錯誤（'+r.status+'）');
   return params&&params.alt==='media'?r.text():r.json();
 }
@@ -948,6 +962,7 @@ async function sync(){
   try{
     const root=await findFolder(FOLDER_NAME,'root');
     if(!root)throw new Error('在你的雲端硬碟找不到「'+FOLDER_NAME+'」資料夾');
+    rootFolder=root;
     const nd=await findFolder('notes',root);
     const files=[];let page='';
     if(nd)do{const r=await gapi('files',{q:`${qs(nd)} in parents and trashed=false`,fields:'nextPageToken,files(id,name,modifiedTime)',pageSize:'1000',...(page?{pageToken:page}:{})});files.push(...(r.files||[]));page=r.nextPageToken||''}while(page);
@@ -960,11 +975,42 @@ async function sync(){
     for(const id of Object.keys(cache))if(!ids.has(id))delete cache[id];
     await idb.set('cache',cache);
     lastSync=Date.now();try{localStorage.setItem('lnr.last',String(lastSync))}catch(e){}
-    applyCache();setStatus('已同步');
+    applyCache();setStatus('已同步');rdLoadOthers();
   }catch(e){
     setStatus(e.auth?'需要重新登入':'同步失敗',true);
     if(e.auth)showLogin('登入已過期，請再登入一次。');else toast(e.message);
   }finally{syncing=false;showLast()}
+}
+// ---- iPad 閱讀紀錄：讀電腦的 stats/reads.json，寫自己的 reads-ipad.json（只能改自己建立的檔案）----
+let rootFolder=null,statsFolder=null,readsFileId=null;
+try{readsFileId=localStorage.getItem('lnr.readsFile')}catch(e){}
+const IPAD_FALLBACK='國考筆記_iPad閱讀紀錄.json';
+async function findFile(name,parent){const r=await gapi('files',{q:`name=${qs(name)} and ${qs(parent)} in parents and trashed=false`,fields:'files(id)',pageSize:'5'});return r.files&&r.files[0]?r.files[0].id:null}
+async function driveReadsOthers(){
+  if(!token||Date.now()>tokenExp||!rootFolder)return RD.others;
+  statsFolder=await findFolder('stats',rootFolder);
+  const out=[];
+  if(statsFolder){const id=await findFile('reads.json',statsFolder);if(id){const d=JSON.parse(await gapi('files/'+id,{alt:'media'}));if(d&&d.notes)out.push(d)}}
+  if(!readsFileId){readsFileId=(statsFolder&&await findFile('reads-ipad.json',statsFolder))||await findFile('reads-ipad.json',rootFolder)||await findFile(IPAD_FALLBACK,'root');if(readsFileId)try{localStorage.setItem('lnr.readsFile',readsFileId)}catch(e){}}
+  if(readsFileId&&!Object.keys(RD.data.notes).length){try{const mine=JSON.parse(await gapi('files/'+readsFileId,{alt:'media'}));if(mine&&mine.notes)RD.data=mine}catch(e){}}
+  return out;
+}
+let rdUp=null;
+function driveSaveReads(data){
+  if(!token||Date.now()>tokenExp||!rootFolder)return;
+  clearTimeout(rdUp);rdUp=setTimeout(async()=>{
+    const body=JSON.stringify(data);
+    try{
+      if(readsFileId){
+        const r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+readsFileId+'?uploadType=media',{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body});
+        if(r.ok)return;if(r.status!==404&&r.status!==403)return;readsFileId=null;
+      }
+      const create=async(parents,name)=>{const meta={name,mimeType:'application/json'};if(parents)meta.parents=parents;const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}));fd.append('file',new Blob([body],{type:'application/json'}));const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});return r.ok?(await r.json()).id:null};
+      if(!statsFolder)statsFolder=await findFolder('stats',rootFolder);
+      const id=await create([statsFolder||rootFolder],'reads-ipad.json')||await create(null,IPAD_FALLBACK);
+      if(id){readsFileId=id;try{localStorage.setItem('lnr.readsFile',id)}catch(e){}}
+    }catch(e){}
+  },3000);
 }
 function applyCache(){
   const prevCur=cur;notes.clear();glossMemo=null;
@@ -979,7 +1025,7 @@ async function login(){
 }
 $('#chooseDir').addEventListener('click',login);
 $('#syncBtn').addEventListener('click',async()=>{if(!token||Date.now()>tokenExp){try{await getToken(true)}catch(e){toast(e.message);return}}sync()});
-$('#signOut').addEventListener('click',async()=>{try{if(token&&haveGis())google.accounts.oauth2.revoke(token,()=>{})}catch(e){}token=null;try{localStorage.removeItem('lnr.token')}catch(e){}cache={};await idb.set('cache',cache);notes.clear();cur=null;renderTree();showLogin('已登出。');renderHome()});
+$('#signOut').addEventListener('click',async()=>{try{if(token&&haveGis())google.accounts.oauth2.revoke(token,()=>{})}catch(e){}token=null;try{localStorage.removeItem('lnr.token2')}catch(e){}cache={};await idb.set('cache',cache);notes.clear();cur=null;renderTree();showLogin('已登出。');renderHome()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token&&Date.now()<tokenExp&&Date.now()-lastSync>30000)sync()});
 reading=true;
 (async()=>{
