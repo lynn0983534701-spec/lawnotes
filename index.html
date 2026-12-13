@@ -145,7 +145,7 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
     <h2 class="big" id="isTitle">全部爭點</h2>
     <div id="isSubj"></div>
     <p class="pmuted" id="isSub" style="color:var(--mute);margin:10px 0 0"></p>
-    <div class="isbar"><input id="isQ" type="search" placeholder="在這些爭點裡搜尋…" autocomplete="off"><span class="seg" id="isMode"><button data-m="full" class="on">完整內容</button><button data-m="brief">只看重點</button></span><button id="isWord" class="chip">匯出 Word</button></div>
+    <div class="isbar"><input id="isQ" type="search" placeholder="在這些爭點裡搜尋…" autocomplete="off"><span class="seg" id="isMode"><button data-m="full" class="on">完整內容</button><button data-m="brief">只看重點</button></span><button id="isSort" class="chip" title="被解題引用越多次的排越前面">依考過次數排序</button><button id="isWord" class="chip">匯出 Word</button></div>
     <div id="isList"></div>
   </section>
   <section id="search" class="hide">
@@ -311,6 +311,19 @@ mark.sr{background:#ffe36e;color:#1d1a1f}
 ::highlight(rh-sr){background-color:rgba(255,166,0,.55);color:inherit}
 </style>
 <div id="isTools" class="hide"><button data-a="prac">＋ 實務見解</button><button data-a="doc">＋ 學說見解</button><button data-a="cust">＋ 自訂一說</button><button data-a="me">＋ 本文見解</button><i></i><button data-a="pick">★ 考試採此說</button><button data-a="up" title="上移這一說">↑</button><button data-a="down" title="下移這一說">↓</button><i></i><button data-a="delv" class="danger">刪除此見解</button><button data-a="deli" class="danger">刪除爭點</button></div>
+<style>
+.rich section.issue-ref{margin:1em 0;padding:10px 14px 12px;border:1.5px dashed #3f5d8f;border-radius:12px;background:#f3f5fa}
+.rich .ir-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13px;color:#3f5d8f;font-weight:700}
+.rich .ir-head button{font-size:13px;color:#3f5d8f;text-decoration:underline;padding:0 2px;min-height:28px;font-weight:400}
+.rich .ir-tg{margin-left:auto}
+.rich .ir-q{font-weight:700;margin:4px 0 2px}
+.rich .issue-ref.dead{border-color:#c62828;background:#fdf0f0}
+.ir-body.brief .ivb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rich .iused{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px;color:var(--mute)}
+.rich .iused b{color:#3f5d8f}
+.rich .iused button{color:var(--acc);font-size:13px;padding:0 2px;text-decoration:underline;min-height:26px}
+#isSort.on{background:#3f5d8f;color:#fff;border-color:#3f5d8f}
+</style>
 <div id="scrim"></div>
 <div id="menu" class="hide"></div>
 <div id="toast" class="hide"></div>
@@ -407,6 +420,8 @@ function serialize(){
   const c=ed.cloneNode(true);
   c.querySelectorAll('span.auto').forEach(s=>s.replaceWith(...s.childNodes));
   c.querySelectorAll('section.issue').forEach(s=>s.classList.remove('fold','flash'));
+  c.querySelectorAll('.iused').forEach(x=>x.remove());
+  c.querySelectorAll('section.issue-ref').forEach(s=>{const q=((s.querySelector('.ir-q')||{}).textContent||'').trim(),n=document.createElement('section');n.className='issue-ref';n.dataset.ref=s.dataset.ref||'';if(s.dataset.src)n.dataset.src=s.dataset.src;n.innerHTML='<div class="ir-q"></div>';n.firstChild.textContent=q;s.replaceWith(n)});
   c.normalize();return c.innerHTML;
 }
 
@@ -552,7 +567,7 @@ function fillDoc(full){
   $('#ansMeta').classList.toggle('hide',n.kind!=='ans');
   $('#exam').value=n.exam||'';if(document.activeElement!==$('#year'))$('#year').value=n.year||'';
   renderTags();renderCrumbs();
-  if(full){ed.innerHTML=clean(n.html);markLinks();applyTerms()}
+  if(full){ed.innerHTML=clean(n.html);decorateIssues(ed);markLinks();applyTerms()}
   applyEditable();renderLinks();aiCtx();
 }
 function renderCrumbs(){const n=notes.get(cur);if(!n)return;const p=pathOf(n);$('#crumbs').innerHTML=(p.length?p:['（未分類）']).map(x=>`<span>${esc(x)}</span>`).join('')}
@@ -567,7 +582,7 @@ function renderLinks(){
   const n=notes.get(cur);if(!n)return;
   const key=`data-note="${n.id}"`;
   const myTerms=glossary().filter(g=>g.id===n.id).flatMap(g=>[g.term,...g.alias]).map(t=>t.toLowerCase());
-  const ins=[...notes.values()].filter(m=>m.id!==n.id&&m.kind!=='folder'&&m.html&&(m.html.includes(key)||myTerms.some(t=>textOf(m).toLowerCase().includes(t))));
+  const ins=[...notes.values()].filter(m=>m.id!==n.id&&m.kind!=='folder'&&m.html&&(m.html.includes(key)||m.html.includes('data-src="'+n.id+'"')||myTerms.some(t=>textOf(m).toLowerCase().includes(t))));
   const outIds=[...new Set([...(n.html||'').matchAll(/data-note="([a-z0-9]+)"/g)].map(m=>m[1]))];
   const outs=outIds.map(i=>notes.get(i)).filter(Boolean);
   $('#inH').textContent=`引用這篇的筆記（${ins.length}）`;$('#outH').textContent=`這篇連到的筆記（${outs.length}）`;
@@ -958,9 +973,11 @@ function renderIssues(){
   const q=norm($('#isQ').value.trim());
   const groups=[];let total=0;
   for(const n of treeOrder(root?root.id:(isSubj||null))){const l=issuesOf(n).filter(x=>!q||norm(x.text).includes(q));if(l.length){groups.push({n,l});total+=l.length}}
+  if(isSort){const rf=refsIndex();const flat=groups.flatMap(g=>g.l.map(x=>({n:g.n,l:[x],c:(rf.get(x.id)||[]).length})));flat.sort((a,b)=>b.c-a.c);groups.length=0;groups.push(...flat)}
   $('#isSub').textContent=total?`共 ${total} 個爭點，分布在 ${groups.length} 篇筆記。點爭點問題可以跳到原文。`:(q?'沒有符合的爭點。':'這裡還沒有爭點。打開一篇筆記，按工具列的「⚖ 爭點」就能新增。');
   $('#isList').innerHTML=groups.map(g=>`<div class="isg"><div class="isgh" data-open="${esc(g.n.id)}"><span class="ic k-${esc(g.n.kind)}">${g.n.kind==='ans'?'解':'體'}</span>${esc(g.n.title||'未命名')}<small>${esc(pathOf(g.n).join(' › '))}</small></div><div class="rich${isMode==='brief'?' brief':''}">${g.l.map(x=>x.html).join('')}</div></div>`).join('');
   $('#isList').querySelectorAll('a.xref').forEach(a=>{const t=notes.get(a.dataset.note);a.classList.toggle('dead',!t)});
+  decorateIssues($('#isList'));$('#isList').querySelectorAll('[contenteditable]').forEach(x=>x.removeAttribute('contenteditable'));
 }
 function gotoIssue(noteId,issueId){
   openNote(noteId);
@@ -1040,6 +1057,63 @@ ed.addEventListener('keydown',e=>{
   const ivb=el.closest('.ivb');
   if(ivb&&c.iv&&c.iv===c.sec.lastElementChild){const last=ivb.lastElementChild;if(last&&(last===el||last.contains(el))&&!last.textContent.trim()&&ivb.children.length>1){e.preventDefault();e.stopImmediatePropagation();last.remove();const p=document.createElement('p');p.innerHTML='<br>';c.sec.after(p);caretIn(p);scheduleSave()}}
 },true);
+
+/* ---------- 引用爭點（解題引用體系筆記的爭點，不重複計算） ---------- */
+function issueIndex(){const m=new Map();for(const n of notes.values())for(const x of issuesOf(n))if(x.id&&!m.has(x.id))m.set(x.id,{n,x});return m}
+function refsIndex(){
+  const m=new Map();
+  for(const n of notes.values()){if(n.kind==='folder'||!n.html||!n.html.includes('data-ref'))continue;
+    for(const mm of n.html.matchAll(/data-ref="([^"]+)"/g)){const a=m.get(mm[1])||[];if(!a.includes(n))a.push(n);m.set(mm[1],a)}}
+  return m;
+}
+const examTag=u=>[u.year&&u.year+'年',u.exam].filter(Boolean).join(' ');
+function decorateIssues(root){
+  const idx=issueIndex(),refs=refsIndex();
+  root.querySelectorAll('section.issue-ref').forEach(s=>{
+    const id=s.dataset.ref,hit=idx.get(id),snap=((s.querySelector('.ir-q')||{}).textContent||'').trim();
+    s.setAttribute('contenteditable','false');
+    if(!hit){s.classList.add('dead');s.innerHTML=`<div class="ir-head"><span>⚖ 引用爭點</span><span style="color:#c62828">原本的爭點卡片已被刪除</span></div><div class="ir-q">${esc(snap)}</div>`;return}
+    s.classList.remove('dead');s.dataset.src=hit.n.id;
+    const open=s.classList.contains('open');
+    const box=document.createElement('div');box.innerHTML=hit.x.html;const sec=box.firstElementChild;
+    const q=((sec.querySelector('.iq')||{}).textContent||snap).trim();const iq=sec.querySelector('.iq');if(iq)iq.remove();
+    s.innerHTML=`<div class="ir-head"><span>⚖ 引用爭點</span><button type="button" class="ir-src" data-goto="${esc(hit.n.id)}|${esc(id)}">出自〈${esc(hit.n.title||'未命名')}〉</button><button type="button" class="ir-tg">${open?'收合':'展開各說'}</button></div><div class="ir-q">${esc(q)}</div><div class="ir-body${open?'':' brief'}">${sec.innerHTML}</div>`;
+  });
+  root.querySelectorAll('section.issue').forEach(s=>{
+    s.querySelectorAll('.iused').forEach(x=>x.remove());
+    const users=refs.get(s.dataset.issue)||[];if(!users.length)return;
+    const d=document.createElement('div');d.className='iused';d.setAttribute('contenteditable','false');
+    d.innerHTML=`<b>被解題引用 ${users.length} 次：</b>`+users.map(u=>`<button type="button" data-open-note="${esc(u.id)}">${esc(u.title||'未命名')}${examTag(u)?`（${esc(examTag(u))}）`:''}</button>`).join('、');
+    s.append(d);
+  });
+}
+function refClicks(e){
+  const t=e.target;
+  const g=t.closest('.ir-src');if(g){e.preventDefault();e.stopImmediatePropagation();const [n,i]=g.dataset.goto.split('|');gotoIssue(n,i);return}
+  const tg=t.closest('.ir-tg');if(tg){e.preventDefault();e.stopImmediatePropagation();const s=tg.closest('section.issue-ref');s.classList.toggle('open');const b=s.querySelector('.ir-body');if(b)b.classList.toggle('brief',!s.classList.contains('open'));tg.textContent=s.classList.contains('open')?'收合':'展開各說';return}
+  const on=t.closest('[data-open-note]');if(on){e.preventDefault();e.stopImmediatePropagation();openNote(on.dataset.openNote)}
+}
+ed.addEventListener('click',refClicks,true);
+$('#isList').addEventListener('click',refClicks,true);
+let isSort=false;
+$('#isSort').addEventListener('click',()=>{isSort=!isSort;$('#isSort').classList.toggle('on',isSort);renderIssues()});
+function pickIssueRef(){
+  if(reading)return;
+  const s=getSelection();const range=s.rangeCount&&ed.contains(s.anchorNode)?s.getRangeAt(0).cloneRange():null;
+  dialog(`<h3>引用哪一個爭點？</h3><input id="irq" placeholder="輸入關鍵字，例如：純粹經濟、因果關係" autocomplete="off"><div class="list" id="irl"></div><div class="acts"><button data-x>取消</button></div>`,box=>{
+    const q=box.querySelector('#irq'),list=box.querySelector('#irl');
+    const draw=()=>{const v=norm(q.value.trim()),all=[];
+      for(const n of treeOrder(null)){if(n.id===cur)continue;for(const x of issuesOf(n))if(!v||norm(x.text).includes(v)||norm(n.title).includes(v))all.push({n,x})}
+      list.innerHTML=all.slice(0,80).map(({n,x})=>`<div class="item" data-ref-pick="${esc(x.id)}" data-src="${esc(n.id)}"><span class="ic" style="background:#3f5d8f;color:#fff">⚖</span><div><b>${esc(x.q||'（還沒填爭點問題）')}</b><small>${esc([...pathOf(n),n.title||'未命名'].join(' › '))}</small></div></div>`).join('')||'<p style="color:var(--mute)">找不到爭點。請先在體系筆記裡用「⚖ 爭點」建立爭點卡片。</p>'};
+    q.addEventListener('input',draw);draw();setTimeout(()=>q.focus(),30);
+    list.addEventListener('click',e=>{const it=e.target.closest('[data-ref-pick]');if(!it)return;
+      const x=issueIndex().get(it.dataset.refPick);closeDlg();ed.focus();
+      const sel=getSelection();if(range){sel.removeAllRanges();sel.addRange(range)}
+      document.execCommand('insertHTML',false,`<section class="issue-ref" data-ref="${esc(it.dataset.refPick)}" data-src="${esc(it.dataset.src)}"><div class="ir-q">${esc(x?x.x.q:'')}</div></section><p><br></p>`);
+      decorateIssues(ed);markLinks();scheduleSave();toast('已引用爭點，在下面接著寫你的涵攝');
+    });
+  });
+}
 
 /* ---------- 搜尋：全形半形互通、點進去自動標出關鍵字 ---------- */
 function norm(s){return String(s||'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').toLowerCase()}
