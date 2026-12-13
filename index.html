@@ -44,6 +44,7 @@ body.side-hidden aside{visibility:hidden}
   <button id="menuBtn" aria-label="目錄">☰</button>
   <h1>國考筆記</h1>
   <input id="q" type="search" placeholder="搜尋筆記、爭點、#標籤、年度…" autocomplete="off">
+  <button id="issuesBtn" style="flex:none;min-height:38px;padding:0 14px;border-radius:19px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;white-space:nowrap">⚖ 爭點總表</button>
   <span id="status">連線中…</span>
 </header>
 
@@ -139,6 +140,14 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
     <div id="readStats"></div>
   </section>
 
+  <section id="issues" class="hide">
+    <p class="crumbs" id="isCrumbs">爭點總表</p>
+    <h2 class="big" id="isTitle">全部爭點</h2>
+    <div id="isSubj"></div>
+    <p class="pmuted" id="isSub" style="color:var(--mute);margin:10px 0 0"></p>
+    <div class="isbar"><input id="isQ" type="search" placeholder="在這些爭點裡搜尋…" autocomplete="off"><span class="seg" id="isMode"><button data-m="full" class="on">完整內容</button><button data-m="brief">只看重點</button></span><button id="isWord" class="chip">匯出 Word</button></div>
+    <div id="isList"></div>
+  </section>
   <section id="search" class="hide">
     <p class="crumbs">搜尋結果</p>
     <div class="seg" id="sKind" style="margin-bottom:12px"><button data-k="" class="on">全部</button><button data-k="sys">體系筆記</button><button data-k="ans">解題</button></div>
@@ -267,6 +276,41 @@ body.reading #tb{display:none}
 .rc.hot{color:#2a0c16}
 #readStats .item small b{color:var(--acc)}
 </style>
+<style>
+.rich section.issue{position:relative;margin:1.1em 0;padding:12px 16px 14px;border:1px solid var(--line);border-left:5px solid #3f5d8f;border-radius:12px;background:var(--bg)}
+.rich .iq{font-weight:700;font-size:1.06em;line-height:1.6}
+.rich .iq::before{content:"⚖ 爭點";display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#3f5d8f;border-radius:10px;padding:1px 8px;margin-right:8px;vertical-align:2px}
+.rich .iv{margin-top:10px;padding:2px 0 2px 12px;border-left:3px solid var(--line)}
+.rich .ivh{font-weight:700;font-size:.95em;color:#3f5d8f}
+.rich .ivb p{margin:.25em 0}
+.rich .iv-me{border-left-color:var(--acc);background:var(--paper);border-radius:0 8px 8px 0;padding:6px 10px 6px 12px}
+.rich .iv-me .ivh{color:var(--acc)}
+.rich .iv-pick .ivh::after{content:"★ 考試採此說";margin-left:8px;font-size:12px;color:#2a0c16;background:var(--gold);border-radius:10px;padding:1px 8px;font-weight:700}
+.rich section.issue.fold .ivb,.brief section.issue .ivb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rich section.issue.flash{box-shadow:0 0 0 3px var(--gold)}
+#ed:not([contenteditable=true]) .iq,#isList .iq{cursor:pointer}
+.ib{flex:none;font-size:11px;padding:1px 7px;border-radius:10px;background:rgba(255,255,255,.16);color:var(--sink);cursor:pointer;white-space:nowrap}
+.ib:hover{background:rgba(255,255,255,.3)}
+#isTools{position:fixed;z-index:30;display:flex;flex-wrap:wrap;gap:2px;max-width:min(760px,92vw);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.16)}
+#isTools button{min-height:34px;padding:2px 10px;font-size:13px;border-radius:8px}
+#isTools button:hover{background:var(--hover)}
+#isTools i{width:1px;background:var(--line);margin:4px 2px}
+#isTools .danger{color:#c62828}
+#issues{max-width:900px;margin:0 auto;padding:28px 24px 120px}
+.isbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 18px}
+#isQ{flex:1;min-width:180px;border:1px solid var(--line);border-radius:20px;padding:8px 14px;font-size:16px;background:var(--bg);color:var(--ink)}
+#isSubj{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#isSubj button{border:1px solid var(--line);border-radius:16px;padding:4px 12px;font-size:14px;min-height:32px}
+#isSubj button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.isg{margin-bottom:26px}
+.isgh{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;cursor:pointer;padding:6px 0;border-bottom:1px solid var(--line)}
+.isgh small{font-weight:400;color:var(--mute);font-size:13px}
+.isgh .ic{border:1px solid var(--line)}
+#isList .rich{font-size:16px;line-height:1.8}
+mark.sr{background:#ffe36e;color:#1d1a1f}
+::highlight(rh-sr){background-color:rgba(255,166,0,.55);color:inherit}
+</style>
+<div id="isTools" class="hide"><button data-a="prac">＋ 實務見解</button><button data-a="doc">＋ 學說見解</button><button data-a="cust">＋ 自訂一說</button><button data-a="me">＋ 本文見解</button><i></i><button data-a="pick">★ 考試採此說</button><button data-a="up" title="上移這一說">↑</button><button data-a="down" title="下移這一說">↓</button><i></i><button data-a="delv" class="danger">刪除此見解</button><button data-a="deli" class="danger">刪除爭點</button></div>
 <div id="scrim"></div>
 <div id="menu" class="hide"></div>
 <div id="toast" class="hide"></div>
@@ -362,6 +406,7 @@ function flush(){
 function serialize(){
   const c=ed.cloneNode(true);
   c.querySelectorAll('span.auto').forEach(s=>s.replaceWith(...s.childNodes));
+  c.querySelectorAll('section.issue').forEach(s=>s.classList.remove('fold','flash'));
   c.normalize();return c.innerHTML;
 }
 
@@ -374,7 +419,7 @@ function renderTree(){
 function build(pid,d){
   return kids(pid).map(n=>{
     const f=n.kind==='folder',open=!collapsed.has(n.id),has=f&&kids(n.id).length;
-    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t" title="${esc(n.title||'未命名')}">${esc(n.title||'未命名')}</span>${rcHTML(n)}<button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
+    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t" title="${esc(n.title||'未命名')}">${esc(n.title||'未命名')}</span>${ibHTML(n)}${rcHTML(n)}<button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
   }).join('');
 }
 function toggle(id){collapsed.has(id)?collapsed.delete(id):collapsed.add(id);ls.set('ln.collapsed',[...collapsed]);renderTree()}
@@ -465,7 +510,7 @@ tree.addEventListener('drop',e=>{
 });
 
 /* ---------- views ---------- */
-function show(which){for(const s of ['home','doc','search'])$('#'+s).classList.toggle('hide',s!==which)}
+function show(which){for(const s of ['home','doc','search','issues'])$('#'+s).classList.toggle('hide',s!==which);isTools.classList.add('hide')}
 function showHome(){flush();cur=null;show('home');renderHome();renderTree();aiCtx();if(location.hash)history.replaceState(null,'',location.pathname+location.search)}
 function renderHome(){try{renderReadStats()}catch(e){}
   const all=[...notes.values()],sys=all.filter(n=>n.kind==='sys').length,ans=all.filter(n=>n.kind==='ans').length;
@@ -746,17 +791,17 @@ function runSearch(){
   const raw=qIn.value.trim();
   if(!raw){if(cur)show('doc');else{show('home');renderHome()}return}
   flush();show('search');
-  const toks=raw.split(/\s+/),tags=toks.filter(t=>t.startsWith('#')&&t.length>1).map(t=>t.slice(1).toLowerCase()),words=toks.filter(t=>!t.startsWith('#')).map(t=>t.toLowerCase());
+  const toks=raw.split(/\s+/),tags=toks.filter(t=>t.startsWith('#')&&t.length>1).map(t=>t.slice(1).toLowerCase()),words=toks.filter(t=>!t.startsWith('#')).map(norm);
   const res=[];
   for(const n of notes.values()){
     if(n.kind==='folder'||(sKind&&n.kind!==sKind))continue;
     const nt=(n.tags||[]).map(t=>t.toLowerCase());
     if(!tags.every(t=>nt.some(x=>x.includes(t))))continue;
-    const title=(n.title||'').toLowerCase(),body=textOf(n),hay=[title,body.toLowerCase(),nt.join(' '),(n.exam||'').toLowerCase(),n.year||'',pathOf(n).join(' ').toLowerCase()].join('\n');
+    const title=norm(n.title),body=textOf(n),hay=[title,norm(body),norm(nt.join(' ')),norm(n.exam),norm(n.year),norm(pathOf(n).join(' '))].join('\n');
     if(!words.every(w=>hay.includes(w)))continue;
     const score=words.reduce((s,w)=>s+(title.includes(w)?5:0),0)+(n.updated||0)/1e13;
     let s='';
-    if(words.length){const i=body.toLowerCase().indexOf(words[0]);if(i>=0){const a=Math.max(0,i-40);s=(a?'…':'')+hl(body.slice(a,i+80),words)+'…'}}
+    if(words.length){const i=norm(body).indexOf(words[0]);if(i>=0){const a=Math.max(0,i-40);s=(a?'…':'')+hl(body.slice(a,i+80),words)+'…'}}
     res.push({n,score,snip:{t:hl(n.title||'未命名',words),s}});
   }
   res.sort((a,b)=>b.score-a.score);
@@ -764,14 +809,16 @@ function runSearch(){
   $('#sList').innerHTML=res.slice(0,100).map(r=>itemHTML(r.n,r.snip)).join('')||'<p style="color:var(--mute)">沒有符合的筆記。試試其他關鍵字，或用 #標籤。</p>';
 }
 function hl(text,words){
-  let out=esc(text);
-  for(const w of words){if(!w)continue;const ew=esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');out=out.replace(new RegExp(ew,'gi'),m=>`<mark class="m">${m}</mark>`)}
-  return out;
+  const s=norm(text),on=new Array(text.length).fill(false);
+  for(const w of words){if(!w)continue;let i=s.indexOf(w);while(i!==-1){for(let k=i;k<i+w.length;k++)on[k]=true;i=s.indexOf(w,i+w.length)}}
+  let out='',open=false;
+  for(let k=0;k<text.length;k++){if(on[k]&&!open){out+='<mark class="m">';open=true}if(!on[k]&&open){out+='</mark>';open=false}out+=esc(text[k])}
+  return out+(open?'</mark>':'');
 }
 qIn.addEventListener('input',runSearch);
 qIn.addEventListener('keydown',e=>{if(e.key==='Escape'){qIn.value='';runSearch()}});
 $('#sKind').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sKind=b.dataset.k;document.querySelectorAll('#sKind button').forEach(x=>x.classList.toggle('on',x===b));runSearch()});
-document.addEventListener('click',e=>{if(e.target.closest('#search [data-open]'))qIn.value=''},true);
+document.addEventListener('click',e=>{if(e.target.closest('#search [data-open]'))setTimeout(()=>{qIn.value=''},0)},true);
 
 /* ---------- export ---------- */
 const wordCSS='body{font-family:"標楷體","DFKai-SB","Noto Serif TC",serif;font-size:12pt;line-height:1.7}h1{font-size:18pt}h2{font-size:15pt;border-bottom:1px solid #999}h3{font-size:13pt}h4{font-size:12pt}blockquote{border:1px solid #bbb;background:#f6f2ec;padding:6pt 10pt;margin:6pt 0}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4pt}a{color:#9b2335;text-decoration:none}.meta{color:#666;font-size:10pt}';
@@ -786,7 +833,7 @@ function exportWord(){}
 const RH={on:false,color:'y',sets:{y:[],g:[],p:[]},start:null,live:null,dragged:false};
 const rhOK=!!(window.CSS&&CSS.highlights&&window.Highlight);
 function rhPaint(){if(!rhOK)return;for(const c of ['y','g','p']){const rs=RH.sets[c].filter(r=>!r.collapsed);RH.sets[c]=rs;if(rs.length)CSS.highlights.set('rh-'+c,new Highlight(...rs));else CSS.highlights.delete('rh-'+c)}}
-function rhClear(){RH.sets={y:[],g:[],p:[]};if(rhOK){for(const c of ['y','g','p','live'])CSS.highlights.delete('rh-'+c)}}
+function rhClear(){RH.sets={y:[],g:[],p:[]};RH.srNote=null;if(rhOK){for(const c of ['y','g','p','live','sr'])CSS.highlights.delete('rh-'+c)}}
 function rhSetOn(v){
   if(v&&!rhOK){toast('這台裝置的瀏覽器版本太舊，請更新系統後再使用螢光筆');return}
   RH.on=v;$('#rhToggle').classList.toggle('on',v);$('#rhToggle').textContent=v?'🖍 螢光筆：開':'🖍 閱讀螢光筆';
@@ -852,7 +899,7 @@ const rdGet=id=>RD.data.notes[id]||(RD.data.notes[id]={n:0,sec:0,last:0});
 setInterval(()=>{
   const docOpen=!$('#doc').classList.contains('hide')&&document.visibilityState==='visible';
   const id=docOpen&&cur&&notes.has(cur)?cur:null;
-  if(id!==RD.active){if(RD.active!==null)rhClear();RD.active=id;RD.counted=false;RD.acc=0}
+  if(id!==RD.active){if(RD.active!==null&&id!==RH.srNote)rhClear();RD.active=id;RD.counted=false;RD.acc=0}
   if(!id||!RD.loaded)return;
   if(Date.now()-RD.lastAct>180000)return;            // 3 分鐘沒動作就不累計（可能離開座位）
   const r=rdGet(id);RD.acc++;r.sec++;RD.dirty=true;
@@ -883,6 +930,131 @@ function renderReadStats(){
 $('#readToggle').addEventListener('click',()=>{RD.show=!RD.show;ls.set('ln.readShow',RD.show);$('#readToggle').classList.toggle('on',RD.show);renderTree()});
 RD.show=!!ls.get('ln.readShow',false);$('#readToggle').classList.toggle('on',RD.show);
 rdLoad().then(()=>{if(RD.show)renderTree();if(!cur)renderReadStats()});
+
+/* ---------- 爭點卡片 ---------- */
+const issueCache=new Map();
+function issuesOf(n){
+  if(!n||n.kind==='folder'||!n.html||!n.html.includes('issue'))return[];
+  const c=issueCache.get(n.id);if(c&&c.h===n.html)return c.l;
+  const box=document.createElement('div');box.innerHTML=clean(n.html);
+  const l=[...box.querySelectorAll('section.issue')].map(s=>{s.classList.remove('fold','flash');s.dataset.note=n.id;return{id:s.dataset.issue||'',html:s.outerHTML,text:s.textContent,q:(s.querySelector('.iq')||{}).textContent||''}});
+  issueCache.set(n.id,{h:n.html,l});return l;
+}
+function issueCount(n){return n.kind==='folder'?kids(n.id).reduce((a,k)=>a+issueCount(k),0):issuesOf(n).length}
+function ibHTML(n){const c=issueCount(n);return c?`<span class="ib" data-f="${esc(n.id)}" title="${c} 個爭點，點一下看爭點總表">⚖${c}</span>`:''}
+function treeOrder(rootId){
+  const out=[],walk=id=>{for(const k of kids(id)){if(k.kind==='folder')walk(k.id);else out.push(k)}};
+  if(rootId){const r=notes.get(rootId);if(!r)return out;if(r.kind==='folder')walk(rootId);else out.push(r)}else walk(null);
+  return out;
+}
+let isRoot=null,isMode='full',isSubj='';
+function openIssues(rootId){flush();cur=null;isRoot=rootId||null;isSubj='';$('#isQ').value='';show('issues');renderIssues();renderTree();document.body.classList.remove('drawer');if(location.hash)history.replaceState(null,'',location.pathname+location.search);$('#main').scrollTop=0}
+function renderIssues(){
+  const root=isRoot&&notes.get(isRoot);
+  $('#isTitle').textContent=root?(root.title||'未命名')+'・爭點總表':'全部爭點';
+  $('#isCrumbs').textContent=root?['爭點總表',...pathOf(root)].join(' › '):'爭點總表';
+  const subs=kids(null).filter(n=>n.kind==='folder');
+  $('#isSubj').innerHTML=root?'':[`<button data-s="" class="${isSubj?'':'on'}">全部科目</button>`,...subs.map(s=>`<button data-s="${esc(s.id)}" class="${isSubj===s.id?'on':''}">${esc(s.title||'未命名')}</button>`)].join('');
+  const q=norm($('#isQ').value.trim());
+  const groups=[];let total=0;
+  for(const n of treeOrder(root?root.id:(isSubj||null))){const l=issuesOf(n).filter(x=>!q||norm(x.text).includes(q));if(l.length){groups.push({n,l});total+=l.length}}
+  $('#isSub').textContent=total?`共 ${total} 個爭點，分布在 ${groups.length} 篇筆記。點爭點問題可以跳到原文。`:(q?'沒有符合的爭點。':'這裡還沒有爭點。打開一篇筆記，按工具列的「⚖ 爭點」就能新增。');
+  $('#isList').innerHTML=groups.map(g=>`<div class="isg"><div class="isgh" data-open="${esc(g.n.id)}"><span class="ic k-${esc(g.n.kind)}">${g.n.kind==='ans'?'解':'體'}</span>${esc(g.n.title||'未命名')}<small>${esc(pathOf(g.n).join(' › '))}</small></div><div class="rich${isMode==='brief'?' brief':''}">${g.l.map(x=>x.html).join('')}</div></div>`).join('');
+  $('#isList').querySelectorAll('a.xref').forEach(a=>{const t=notes.get(a.dataset.note);a.classList.toggle('dead',!t)});
+}
+function gotoIssue(noteId,issueId){
+  openNote(noteId);
+  setTimeout(()=>{const s=issueId&&ed.querySelector(`section.issue[data-issue="${CSS.escape(issueId)}"]`);if(s){s.scrollIntoView({block:'center'});s.classList.add('flash');setTimeout(()=>s.classList.remove('flash'),1800)}},80);
+}
+$('#isList').addEventListener('click',e=>{
+  const a=e.target.closest('a.xref');if(a){e.preventDefault();if(notes.has(a.dataset.note))openNote(a.dataset.note);return}
+  const iq=e.target.closest('.iq');if(iq){const s=iq.closest('section.issue');gotoIssue(s.dataset.note,s.dataset.issue)}
+});
+$('#isQ').addEventListener('input',renderIssues);
+$('#isSubj').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;isSubj=b.dataset.s;renderIssues()});
+$('#isMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;isMode=b.dataset.m;document.querySelectorAll('#isMode button').forEach(x=>x.classList.toggle('on',x===b));renderIssues()});
+$('#issuesBtn').addEventListener('click',()=>openIssues(null));
+tree.addEventListener('click',e=>{const b=e.target.closest('.ib');if(b){e.stopPropagation();e.preventDefault();openIssues(b.dataset.f)}},true);
+if(!window.api)$('#isWord').classList.add('hide');
+$('#isWord').addEventListener('click',async()=>{
+  if(typeof saveFile!=='function')return;
+  const root=isRoot&&notes.get(isRoot),title=$('#isTitle').textContent;
+  const body=[...$('#isList').querySelectorAll('.isg')].map(g=>`<h2>${esc(g.querySelector('.isgh').childNodes[1]?.textContent||'')}</h2>`+[...g.querySelectorAll('section.issue')].map(s=>{const c=s.cloneNode(true);c.querySelectorAll('.iq').forEach(q=>q.insertAdjacentHTML('afterbegin','<b>【爭點】</b>'));c.querySelectorAll('.iv-pick .ivh').forEach(h=>h.insertAdjacentHTML('beforeend','（考試採此說）'));return c.outerHTML}).join('')).join('');
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${wordCSS}</style></head><body><h1>${esc(title)}</h1>${body}</body></html>`;
+  const base=title.replace(/[\\/:*?"<>|]/g,'');
+  if(window.htmlDocx){const blob=window.htmlDocx.asBlob(html);await saveFile(base+'.docx',new Uint8Array(await blob.arrayBuffer()))}else await saveFile(base+'.html',html);
+});
+// 閱讀模式：點爭點問題可以收合/展開各說
+ed.addEventListener('click',e=>{if(ed.isContentEditable||(typeof RH!=='undefined'&&RH.on))return;const iq=e.target.closest('.iq');if(iq&&!e.target.closest('a'))iq.closest('section.issue').classList.toggle('fold')});
+
+/* --- 編輯爭點（只在可編輯時出現） --- */
+const isTools=$('#isTools');
+function curIssue(){const s=getSelection();if(!s.rangeCount||!ed.isContentEditable)return null;const n=s.anchorNode,el=n&&(n.nodeType===1?n:n.parentElement);const sec=el&&el.closest('section.issue');return sec&&ed.contains(sec)?{sec,iv:el.closest('.iv')}:null}
+function placeTools(){
+  const c=curIssue();if(!c){isTools.classList.add('hide');return}
+  isTools.classList.remove('hide');const r=c.sec.getBoundingClientRect(),h=isTools.offsetHeight;
+  isTools.style.left=Math.max(8,Math.min(r.left,innerWidth-isTools.offsetWidth-8))+'px';
+  isTools.style.top=Math.max(64,r.top-h-6)+'px';
+  isTools.querySelectorAll('[data-a=pick],[data-a=up],[data-a=down],[data-a=delv]').forEach(b=>b.disabled=!c.iv);
+}
+document.addEventListener('selectionchange',()=>requestAnimationFrame(placeTools));
+$('#main').addEventListener('scroll',()=>{if(!isTools.classList.contains('hide'))placeTools()},{passive:true});
+function caretIn(el,selectAll){const r=document.createRange();r.selectNodeContents(el);if(!selectAll)r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+function mkView(label,cls){const d=document.createElement('div');d.className='iv'+(cls?' '+cls:'');d.innerHTML=`<div class="ivh">${esc(label)}</div><div class="ivb"><p><br></p></div>`;return d}
+function insertIssue(){
+  if(reading)return;
+  const s=getSelection();if(!s.rangeCount||!ed.contains(s.anchorNode))ed.focus();
+  const id='i'+newId();
+  const html=`<section class="issue" data-issue="${id}"><div class="iq">請輸入爭點問題</div><div class="iv"><div class="ivh">實務見解</div><div class="ivb"><p><br></p></div></div><div class="iv"><div class="ivh">學說見解</div><div class="ivb"><p><br></p></div></div><div class="iv iv-me"><div class="ivh">本文見解</div><div class="ivb"><p><br></p></div></div></section><p><br></p>`;
+  const c=curIssue();
+  if(c){const t=document.createElement('div');t.innerHTML=html;c.sec.after(...t.childNodes)}
+  else document.execCommand('insertHTML',false,html);
+  const sec=ed.querySelector(`section.issue[data-issue="${id}"]`);
+  if(sec)caretIn(sec.querySelector('.iq'),true);
+  scheduleSave();
+}
+isTools.addEventListener('mousedown',e=>e.preventDefault());
+isTools.addEventListener('click',e=>{
+  const a=e.target.closest('button')?.dataset.a;const c=curIssue();if(!a||!c)return;
+  const {sec,iv}=c,me=sec.querySelector('.iv-me');
+  const add=(label,cls,sel)=>{const d=mkView(label,cls);if(cls==='iv-me')sec.append(d);else if(iv&&!iv.classList.contains('iv-me'))iv.after(d);else if(me)me.before(d);else sec.append(d);caretIn(sel?d.querySelector('.ivh'):d.querySelector('.ivb p'),sel)};
+  if(a==='prac')add('實務見解');
+  else if(a==='doc')add('學說見解');
+  else if(a==='cust'){const n=sec.querySelectorAll('.iv:not(.iv-me)').length;add('甲乙丙丁戊己庚辛'.charAt(Math.min(n,7))+'說','',true);toast('直接打字改成這一說的名稱，例如「權利侵害說」')}
+  else if(a==='me'){if(me)caretIn(me.querySelector('.ivb'));else add('本文見解','iv-me')}
+  else if(a==='pick'&&iv){const on=!iv.classList.contains('iv-pick');sec.querySelectorAll('.iv-pick').forEach(x=>x.classList.remove('iv-pick'));if(on)iv.classList.add('iv-pick')}
+  else if(a==='up'&&iv&&iv.previousElementSibling&&iv.previousElementSibling.classList.contains('iv'))iv.previousElementSibling.before(iv);
+  else if(a==='down'&&iv&&iv.nextElementSibling)iv.nextElementSibling.after(iv);
+  else if(a==='delv'&&iv){const txt=(iv.querySelector('.ivb')||{}).textContent||'';if(txt.trim().length>20&&!window.__delvOk){window.__delvOk=true;setTimeout(()=>window.__delvOk=false,3000);toast('這一說已有內容，3 秒內再按一次「刪除此見解」確認');return}iv.remove()}
+  else if(a==='deli'){dialog(`<h3>刪除這個爭點？</h3><p style="margin:0;color:var(--mute)">整張爭點卡片（包含所有見解）都會刪除。刪除後可以按工具列的「↶」復原。</p><div class="acts"><button data-x>取消</button><button class="go" data-ok>刪除</button></div>`,box=>{box.querySelector('[data-ok]').onclick=()=>{closeDlg();sec.remove();scheduleSave();flush();isTools.classList.add('hide')}});return}
+  scheduleSave();placeTools();
+});
+// Enter 在爭點問題或見解名稱上：跳到下一格，不要產生多餘的列
+ed.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing)return;
+  const c=curIssue();if(!c)return;
+  const s=getSelection(),el=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement;
+  const iq=el.closest('.iq'),ivh=el.closest('.ivh');
+  if(iq){e.preventDefault();e.stopImmediatePropagation();const b=c.sec.querySelector('.ivb p')||c.sec.querySelector('.ivb');if(b)caretIn(b);return}
+  if(ivh){e.preventDefault();e.stopImmediatePropagation();const b=ivh.parentElement.querySelector('.ivb p')||ivh.parentElement.querySelector('.ivb');if(b)caretIn(b);return}
+  const ivb=el.closest('.ivb');
+  if(ivb&&c.iv&&c.iv===c.sec.lastElementChild){const last=ivb.lastElementChild;if(last&&(last===el||last.contains(el))&&!last.textContent.trim()&&ivb.children.length>1){e.preventDefault();e.stopImmediatePropagation();last.remove();const p=document.createElement('p');p.innerHTML='<br>';c.sec.after(p);caretIn(p);scheduleSave()}}
+},true);
+
+/* ---------- 搜尋：全形半形互通、點進去自動標出關鍵字 ---------- */
+function norm(s){return String(s||'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').toLowerCase()}
+function qWords(raw){return raw.trim().split(/\s+/).filter(t=>t&&!t.startsWith('#')).map(norm)}
+function searchMark(words){
+  if(!words.length||!window.CSS||!CSS.highlights||!window.Highlight)return;
+  const ranges=[],w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);
+  while(w.nextNode()){const t=w.currentNode,s=norm(t.nodeValue);for(const k of words){let i=s.indexOf(k);while(i!==-1){const r=document.createRange();r.setStart(t,i);r.setEnd(t,i+k.length);ranges.push(r);i=s.indexOf(k,i+k.length)}}}
+  if(!ranges.length)return;
+  CSS.highlights.set('rh-sr',new Highlight(...ranges));if(typeof RH!=='undefined')RH.srNote=cur;
+  ranges.sort((a,b)=>a.compareBoundaryPoints(Range.START_TO_START,b));
+  const el=ranges[0].startContainer.parentElement;if(el)el.scrollIntoView({block:'center'});
+  toast(`這篇找到 ${ranges.length} 處，按右下角「清除」可以取消標示`);
+}
+document.addEventListener('click',e=>{const it=e.target.closest('#search [data-open]');if(!it)return;const ws=qWords(qIn.value),id=it.dataset.open;setTimeout(()=>{if(cur===id)searchMark(ws)},120)},true);
 
 /* ---------- misc ui ---------- */
 $('#addSubject').addEventListener('click',()=>create('folder',null));
