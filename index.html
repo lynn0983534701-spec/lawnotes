@@ -27,10 +27,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <body>
 
 <style>
-#app{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:calc(56px + env(safe-area-inset-top)) minmax(0,1fr);height:100dvh}
+#app{display:grid;grid-template-columns:var(--sw,290px) minmax(0,1fr);grid-template-rows:calc(56px + env(safe-area-inset-top)) minmax(0,1fr);height:100dvh}
 header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 16px;padding-top:env(safe-area-inset-top);background:var(--side);color:var(--sink)}
 header h1{font:700 19px/1 var(--serif);margin:0;letter-spacing:.04em;white-space:nowrap}
-#menuBtn{display:none;width:44px;height:44px;font-size:22px;color:var(--sink);flex:none}
+#menuBtn{width:40px;height:40px;font-size:20px;color:var(--sink);flex:none}
+body.side-hidden #app{grid-template-columns:0 minmax(0,1fr)}
+body.side-hidden aside{visibility:hidden}
 #q{flex:1;max-width:520px;margin-inline:auto;height:38px;border-radius:19px;border:0;padding:0 16px;font-size:16px;background:rgba(255,255,255,.14);color:#fff}
 #q::placeholder{color:var(--smute)}
 #status{font-size:13px;color:var(--smute);white-space:nowrap}
@@ -46,7 +48,7 @@ header h1{font:700 19px/1 var(--serif);margin:0;letter-spacing:.04em;white-space
 </header>
 
 <style>
-aside{background:var(--side);color:var(--sink);display:flex;flex-direction:column;overflow:hidden;border-top:1px solid rgba(255,255,255,.08)}
+aside{position:relative;background:var(--side);color:var(--sink);display:flex;flex-direction:column;overflow:hidden;border-top:1px solid rgba(255,255,255,.08)}
 .sidehead{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 6px 18px;font-size:13px;color:var(--smute)}
 .sidehead button{color:var(--sink);background:rgba(255,255,255,.12);padding:6px 12px;font-size:14px;min-height:36px}
 .sidehead button:hover{background:rgba(255,255,255,.22)}
@@ -73,9 +75,18 @@ aside{background:var(--side);color:var(--sink);display:flex;flex-direction:colum
 .sidefoot{padding:10px 14px;font-size:12px;color:var(--smute);border-top:1px solid rgba(255,255,255,.08)}
 .sidefoot button{color:var(--sink);text-decoration:underline;padding:4px;font-size:12px}
 #emptyTree{padding:16px 18px;color:var(--smute);font-size:14px}
+.treetools{display:flex;gap:6px;padding:2px 14px 6px 18px}
+.treetools button{font-size:13px;color:var(--smute);padding:4px 10px;min-height:32px;border:1px solid rgba(255,255,255,.18);border-radius:16px}
+#resizer{position:absolute;top:0;right:0;bottom:0;width:8px;cursor:col-resize;z-index:3;touch-action:none}
+@media (pointer:coarse){#resizer{width:18px}}
+#resizer:hover,#resizer.drag{background:rgba(217,164,65,.55)}
+body.resizing{cursor:col-resize;user-select:none;-webkit-user-select:none}
+@media(max-width:900px){#resizer{display:none}}
 </style>
 <aside id="side">
   <div class="sidehead"><span>科目體系</span><button id="addSubject" disabled>＋ 新增科目</button></div>
+  <div class="treetools"><button id="expandAll">全部展開</button><button id="collapseAll">全部收合</button></div>
+  <div id="resizer" aria-hidden="true"></div>
   <ul id="tree"></ul>
   <div class="sidefoot"><button id="syncBtn">⟳ 立即更新</button> <span id="lastSync"></span><br><button id="signOut">登出 Google</button></div>
 </aside>
@@ -218,6 +229,8 @@ mark.m{background:#ffe36e;color:#1d1a1f;border-radius:2px}
 @media(max-width:900px){
   #app{grid-template-columns:minmax(0,1fr)}
   #menuBtn{display:block}
+  body.side-hidden aside{visibility:visible}
+  body.side-hidden #app{grid-template-columns:minmax(0,1fr)}
   header h1{font-size:17px}
   #status{display:none}
   aside{position:fixed;z-index:40;top:56px;bottom:0;left:0;width:min(320px,86vw);transform:translateX(-100%);transition:transform .2s;box-shadow:8px 0 30px rgba(0,0,0,.25)}
@@ -340,7 +353,7 @@ function renderTree(){
 function build(pid,d){
   return kids(pid).map(n=>{
     const f=n.kind==='folder',open=!collapsed.has(n.id),has=f&&kids(n.id).length;
-    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t">${esc(n.title||'未命名')}</span><button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
+    return `<li><div class="row${n.id===cur?' on':''}" data-id="${esc(n.id)}" draggable="false" style="--d:${d}"><button class="caret${has?(open?'':' closed'):' none'}" tabindex="-1" aria-label="展開或收合">▼</button><span class="ic k-${esc(n.kind)}">${f?'':n.kind==='ans'?'解':'體'}</span><span class="t" title="${esc(n.title||'未命名')}">${esc(n.title||'未命名')}</span><button class="more" aria-label="更多動作">⋯</button></div>${f&&open&&has?`<ul>${build(n.id,d+1)}</ul>`:''}</li>`;
   }).join('');
 }
 function toggle(id){collapsed.has(id)?collapsed.delete(id):collapsed.add(id);ls.set('ln.collapsed',[...collapsed]);renderTree()}
@@ -750,7 +763,19 @@ function exportWord(){}
 
 /* ---------- misc ui ---------- */
 $('#addSubject').addEventListener('click',()=>create('folder',null));
-$('#menuBtn').addEventListener('click',()=>document.body.classList.toggle('drawer'));
+function toggleSide(){if(matchMedia('(max-width:900px)').matches){document.body.classList.toggle('drawer');return}ls.set('ln.sideHidden',document.body.classList.toggle('side-hidden'))}
+$('#menuBtn').addEventListener('click',toggleSide);
+if(ls.get('ln.sideHidden',false))document.body.classList.add('side-hidden');
+const setSW=w=>{w=Math.max(200,Math.min(Math.round(innerWidth*.6),640,w));document.documentElement.style.setProperty('--sw',w+'px');return w};
+{const w=ls.get('ln.sw',null);if(w)setSW(w)}
+{const rz=$('#resizer');let sx=0,sw=0;
+ rz.addEventListener('pointerdown',e=>{e.preventDefault();sx=e.clientX;sw=$('#side').getBoundingClientRect().width;rz.setPointerCapture(e.pointerId);rz.classList.add('drag');document.body.classList.add('resizing')});
+ rz.addEventListener('pointermove',e=>{if(rz.classList.contains('drag'))setSW(sw+e.clientX-sx)});
+ const end=()=>{if(!rz.classList.contains('drag'))return;rz.classList.remove('drag');document.body.classList.remove('resizing');ls.set('ln.sw',$('#side').getBoundingClientRect().width)};
+ rz.addEventListener('pointerup',end);rz.addEventListener('pointercancel',end);
+ rz.addEventListener('dblclick',()=>{document.documentElement.style.removeProperty('--sw');ls.set('ln.sw',null)});}
+$('#expandAll').addEventListener('click',()=>{collapsed.clear();ls.set('ln.collapsed',[]);renderTree()});
+$('#collapseAll').addEventListener('click',()=>{collapsed=new Set([...notes.values()].filter(n=>n.kind==='folder').map(n=>n.id));ls.set('ln.collapsed',[...collapsed]);renderTree()});
 $('#scrim').addEventListener('click',()=>document.body.classList.remove('drawer'));
 $('header h1').addEventListener('click',showHome);$('header h1').style.cursor='pointer';
 function route(){const m=location.hash.match(/^#n-([a-z0-9]+)$/);if(m&&notes.has(m[1])&&m[1]!==cur)openNote(m[1])}
